@@ -93,24 +93,3 @@ Step 3 — History tab
   No CORS configuration needed in development.
 
 
-═══════════════════════════════════════════════════════
- TROUBLESHOOTING
-═══════════════════════════════════════════════════════
-
-"Backend offline" red dot in navbar
-  → Start backend: cd ../whyc-backend && npm run dev
-
-"Analysis failed" error
-  → Check backend terminal for the real error message
-  → Common causes:
-     - REPO_PATH not set in backend .env
-     - ChromaDB not running (docker start chromadb)
-     - Invalid OpenAI API key
-
-"No results" when asking questions
-  → Run Analyze first before using Ask
-  → Make sure at least a few commits were indexed successfully
-
-Blank white screen
-  → Check browser console (F12) for errors
-  → Make sure you ran npm install before npm run dev
