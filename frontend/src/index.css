@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { box-sizing: border-box; }
+
+  body {
+    @apply bg-[#0d0d0f] text-gray-100 font-sans antialiased;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  ::-webkit-scrollbar       { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { @apply bg-transparent; }
+  ::-webkit-scrollbar-thumb { @apply bg-gray-700 rounded-full; }
+}
+
+@layer components {
+  /* Diff lines */
+  .diff-add  { @apply block bg-green-950/60 text-green-300 px-3 py-0.5 font-mono text-xs leading-relaxed; }
+  .diff-rem  { @apply block bg-red-950/60   text-red-300   px-3 py-0.5 font-mono text-xs leading-relaxed; }
+  .diff-hunk { @apply block bg-blue-950/40  text-blue-400  px-3 py-0.5 font-mono text-xs leading-relaxed; }
+  .diff-ctx  { @apply block text-gray-500                  px-3 py-0.5 font-mono text-xs leading-relaxed; }
+
+  /* Glass card */
+  .card {
+    @apply bg-gray-900/60 border border-gray-800/80 rounded-xl;
+  }
+
+  /* Shimmer skeleton */
+  .skeleton {
+    @apply bg-gray-800 rounded animate-pulse;
+  }
+
+  /* Tag pill */
+  .tag {
+    @apply inline-flex items-center text-xs px-2 py-0.5 rounded-full font-medium;
+  }
+}
