@@ -1,5 +1,10 @@
 // src/components/AnalyzePanel.jsx
-// Calls POST /api/analyze and shows live progress + results.
+// FIXES:
+//  1. "GPT explains diff" → "Gemini explains diff" in pipeline steps
+//  2. "Each commit = 1 OpenAI API call" → Gemini free tier note
+//  3. StatCard now handles old backend shape { message } with no indexed/commits fields
+//  4. Shows raw backend message if structured data is missing
+//  5. Commits list renders even when result.commits is missing (old backend)
 
 import { useState, useEffect, useRef } from 'react';
 import { useAnalyze } from '../hooks/useAnalyze.js';
@@ -9,7 +14,6 @@ export default function AnalyzePanel() {
   const { run, reset, status, result, error, progress } = useAnalyze();
   const logRef = useRef(null);
 
-  // Auto-scroll the log as lines come in
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [progress]);
@@ -18,6 +22,22 @@ export default function AnalyzePanel() {
   const isDone    = status === 'success';
   const isError   = status === 'error';
 
+  // FIX: derive counts from whichever backend shape we received
+  const indexedCount = result?.indexed ?? result?.commits?.length ?? null;
+  const skippedCount = result?.skipped ?? 0;
+  const commitsList  = result?.commits ?? [];
+
+  // If old backend returned just a message string, parse the number out of it
+  // e.g. "Successfully indexed 3 commits." → 3
+  const parsedFromMessage = (() => {
+    if (indexedCount !== null) return null;
+    const m = result?.message?.match(/(\d+)\s+commit/i);
+    return m ? parseInt(m[1]) : null;
+  })();
+
+  const displayIndexed = indexedCount ?? parsedFromMessage ?? (isDone ? '✔' : '–');
+  const displayCommits = commitsList.length > 0 ? commitsList.length : (parsedFromMessage ?? '–');
+
   return (
     <div className="space-y-6 animate-fade-in">
 
@@ -25,7 +45,7 @@ export default function AnalyzePanel() {
       <div>
         <h1 className="text-xl font-semibold text-white mb-1">Analyze Repository</h1>
         <p className="text-sm text-gray-400">
-          Reads your git history, generates AI summaries of each commit, and stores them as
+          Reads your git history, generates AI summaries via Gemini, and stores them as
           searchable vector embeddings in ChromaDB.
         </p>
       </div>
@@ -49,16 +69,17 @@ export default function AnalyzePanel() {
               <div className="text-xs text-gray-600">commits</div>
             </div>
           </div>
+          {/* FIX: Gemini is free tier, not OpenAI */}
           <p className="text-xs text-gray-600 mt-1">
-            Each commit = 1 OpenAI API call. ~${(limit * 0.002).toFixed(3)} estimated cost.
+            Uses Gemini free tier — no cost. Rate limit: ~15 requests/min on free plan.
           </p>
         </div>
 
-        {/* Pipeline steps diagram */}
+        {/* Pipeline steps — FIX: GPT → Gemini */}
         <div className="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
           {[
             { icon: '📂', label: 'Read git log' },
-            { icon: '🤖', label: 'GPT explains diff' },
+            { icon: '✨', label: 'Gemini explains diff' },  // ← FIX
             { icon: '🔢', label: 'Create embedding' },
             { icon: '📦', label: 'Store in ChromaDB' },
           ].map((step, i) => (
@@ -80,15 +101,9 @@ export default function AnalyzePanel() {
             className="flex-1 py-2.5 px-4 bg-violet-600 hover:bg-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
           >
             {isLoading ? (
-              <>
-                <Spinner />
-                Analyzing…
-              </>
+              <><Spinner />Analyzing…</>
             ) : (
-              <>
-                <span>▶</span>
-                Run Analysis
-              </>
+              <><span>▶</span>Run Analysis</>
             )}
           </button>
           {(isDone || isError) && (
@@ -135,12 +150,14 @@ export default function AnalyzePanel() {
       {isError && (
         <div className="card border-red-800/60 bg-red-950/20 p-4 animate-slide-up">
           <p className="text-sm font-medium text-red-400 mb-1">Analysis failed</p>
-          <p className="text-xs text-red-300/70 font-mono">{error}</p>
-          <div className="mt-3 text-xs text-gray-500 space-y-1">
-            <p>Common causes:</p>
-            <p>• Backend not running — check <code className="bg-gray-800 px-1 rounded">npm run dev</code> in backend folder</p>
-            <p>• REPO_PATH not set in backend <code className="bg-gray-800 px-1 rounded">.env</code></p>
-            <p>• ChromaDB not running — <code className="bg-gray-800 px-1 rounded">docker start chromadb</code></p>
+          <p className="text-xs text-red-300/70 font-mono break-all">{error}</p>
+          <div className="mt-3 text-xs text-gray-500 space-y-1.5 border-t border-gray-800 pt-3">
+            <p className="font-medium text-gray-400">Common causes:</p>
+            <p>• Backend not running → <code className="bg-gray-800 px-1 rounded">npm run dev</code> in backend folder</p>
+            <p>• <code className="bg-gray-800 px-1 rounded">REPO_PATH</code> not set in backend <code className="bg-gray-800 px-1 rounded">.env</code></p>
+            <p>• ChromaDB not running → <code className="bg-gray-800 px-1 rounded">docker start chromadb</code></p>
+            <p>• Old OpenAI collection in ChromaDB → <code className="bg-gray-800 px-1 rounded">docker rm chromadb</code> then restart it</p>
+            <p>• <code className="bg-gray-800 px-1 rounded">GEMINI_API_KEY</code> missing or wrong in <code className="bg-gray-800 px-1 rounded">.env</code></p>
           </div>
         </div>
       )}
@@ -148,15 +165,24 @@ export default function AnalyzePanel() {
       {/* ── Success results ── */}
       {isDone && result && (
         <div className="space-y-4 animate-slide-up">
+
+          {/* FIX: show raw message if structured data missing */}
+          {result.message && indexedCount === null && parsedFromMessage === null && (
+            <div className="card p-4 text-sm text-gray-300 border-emerald-800/40 bg-emerald-950/10">
+              <span className="text-emerald-400 mr-2">✔</span>
+              {result.message}
+            </div>
+          )}
+
           {/* Summary stats */}
           <div className="grid grid-cols-3 gap-3">
-            <StatCard label="Indexed"  value={result.indexed  ?? result.commits?.length ?? '✔'} color="text-emerald-400" />
-            <StatCard label="Skipped"  value={result.skipped  ?? 0}                             color="text-amber-400" />
-            <StatCard label="Commits"  value={result.commits?.length ?? '–'}                    color="text-violet-400" />
+            <StatCard label="Indexed" value={displayIndexed} color="text-emerald-400" />
+            <StatCard label="Skipped" value={skippedCount}   color="text-amber-400"  />
+            <StatCard label="Commits" value={displayCommits} color="text-violet-400" />
           </div>
 
-          {/* Indexed commits list */}
-          {result.commits?.length > 0 && (
+          {/* Indexed commits list — only shown if backend returns commits[] */}
+          {commitsList.length > 0 && (
             <div className="card overflow-hidden">
               <div className="px-4 py-2.5 border-b border-gray-800">
                 <span className="text-xs font-medium text-gray-400 uppercase tracking-wider">
@@ -164,7 +190,7 @@ export default function AnalyzePanel() {
                 </span>
               </div>
               <div className="divide-y divide-gray-800/60 max-h-72 overflow-y-auto">
-                {result.commits.map((c, i) => (
+                {commitsList.map((c, i) => (
                   <div key={i} className="px-4 py-3 flex items-start gap-3">
                     <code className="text-xs font-mono text-violet-400 flex-shrink-0 mt-0.5 bg-violet-500/10 px-1.5 py-0.5 rounded">
                       {c.hash}
