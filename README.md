@@ -4,7 +4,7 @@
 
 ---
 
-## 🎯 One-Line Pitch (Recruiter Focus)
+## 🎯 One-Line Pitch
 
 **WhyCode AI is an AI-driven developer tool that analyzes code and Git changes to explain the reasoning behind implementation decisions—helping engineers understand not just what the code does, but why it was written that way.**
 
